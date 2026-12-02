@@ -1,12 +1,52 @@
 package main
 
 import (
+	"bytes"
+	"crypto/sha1"
+	"encoding/hex"
+	"fmt"
 	"io"
 	"log"
 	"os"
+	"strings"
 )
 
-type TransformStoreFunc func(string) string
+func CASPathTransformFunc(key string) PathKey {
+
+	hash := sha1.Sum([]byte(key))
+
+	hashStr := hex.EncodeToString(hash[:])
+
+	blocksize := 5
+	sliceLen := len(hashStr) / blocksize
+
+	paths := make([]string, sliceLen)
+
+	for i := 0; i < sliceLen; i++ {
+
+		from, to := i*blocksize, (i*blocksize)+blocksize
+
+		paths[i] = hashStr[from:to]
+
+	}
+
+	return PathKey{
+		PathName: strings.Join(paths, "/"),
+		FileName: hashStr,
+	}
+
+}
+
+type TransformStoreFunc func(string) PathKey
+
+type PathKey struct {
+	PathName string
+	FileName string
+}
+
+func (p PathKey) FullPath() string {
+	return fmt.Sprintf("%s/%s", p.PathName, p.FileName)
+}
 
 type StoreOpts struct {
 	PathTransformFunc TransformStoreFunc
@@ -24,25 +64,58 @@ func NewStore(opts StoreOpts) *Store {
 
 }
 
+func (s *Store) Read(key string) (io.Reader, error) {
+
+	f, err := s.readStream(key)
+
+	if err != nil {
+
+		return nil, err
+
+	}
+
+	defer f.Close()
+
+	buf := new(bytes.Buffer)
+
+	_, err = io.Copy(buf, f)
+
+	return buf, err
+
+}
+
+func (s *Store) readStream(key string) (io.ReadCloser, error) {
+
+	pathKey := s.PathTransformFunc(key)
+
+	return os.Open(pathKey.FullPath())
+
+}
+
 func (s *Store) writeStream(key string, r io.Reader) error {
 
-	pathName := s.PathTransformFunc(key)
+	pathKey := s.PathTransformFunc(key)
 
-	if err := os.MkdirAll(pathName, os.ModePerm); err != nil {
+	if err := os.MkdirAll(pathKey.PathName, os.ModePerm); err != nil {
 		return err
 	}
 
-	filename := "somefilename"
+	buf := new(bytes.Buffer)
 
-	pathAndFileName := pathName + "/" + filename
+	if _, err := io.Copy(buf, r); err != nil {
 
-	f, err := os.Create(pathAndFileName)
+		return err
+	}
+
+	fullPath := pathKey.FullPath()
+
+	f, err := os.Create(fullPath)
 
 	if err != nil {
 		return err
 	}
 
-	n, err := io.Copy(f, r)
+	n, err := io.Copy(f, buf)
 
 	if err != nil {
 
@@ -50,7 +123,7 @@ func (s *Store) writeStream(key string, r io.Reader) error {
 
 	}
 
-	log.Printf("written (%d) bytes to disk : %s", n, pathAndFileName)
+	log.Printf("written (%d) bytes to disk : %s", n, fullPath)
 
 	return nil
 

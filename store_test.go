@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"fmt"
+	"io"
 	"testing"
 )
 
@@ -10,18 +12,48 @@ func DefaultPathTransformFunc(key string) string {
 	return "tests"
 }
 
+func TestPathTransformFunc(t *testing.T) {
+
+	key := "momsbestpicture"
+
+	pathname := CASPathTransformFunc(key)
+
+	fmt.Println(pathname)
+
+}
+
 func TestStore(t *testing.T) {
 
 	opts := StoreOpts{
-		PathTransformFunc: DefaultPathTransformFunc,
+		PathTransformFunc: CASPathTransformFunc,
 	}
 
 	s := NewStore(opts)
 
-	data := bytes.NewReader([]byte("Some byte here in the test"))
+	key := "sinabest"
 
-	if err := s.writeStream("Myspecialfolder", data); err != nil {
+	data := []byte("Some byte here in the test")
+
+	if err := s.writeStream(key, bytes.NewReader(data)); err != nil {
 		t.Error(err)
+	}
+
+	r, err := s.Read(key)
+
+	if err != nil {
+
+		t.Error(err)
+
+	}
+
+	b, _ := io.ReadAll(r)
+
+	fmt.Println(string(b))
+
+	if string(b) != string(data) {
+
+		t.Errorf("want %s have %s", data, b)
+
 	}
 
 }

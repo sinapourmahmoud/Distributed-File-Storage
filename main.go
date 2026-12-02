@@ -13,6 +13,7 @@ func onpeer(p p2p.Peer) error {
 }
 
 func main() {
+	
 
 	tcpOpts := p2p.TCPTransportOpts{
 		ListenAddress: ":3000",
