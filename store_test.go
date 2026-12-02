@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"log"
 	"testing"
 )
 
@@ -55,5 +56,12 @@ func TestStore(t *testing.T) {
 		t.Errorf("want %s have %s", data, b)
 
 	}
+
+	if err := s.Delete(key); err != nil {
+		t.Error(err)
+	}
+	test := s.Has(key)
+
+	log.Printf("this is the existence: %v", test)
 
 }
