@@ -12,6 +12,8 @@ import (
 	"strings"
 )
 
+const DefaultRootFolderName = "globalnetwork"
+
 func CASPathTransformFunc(key string) PathKey {
 
 	hash := sha1.Sum([]byte(key))
@@ -61,6 +63,7 @@ func (p PathKey) FirstPathName() string {
 }
 
 type StoreOpts struct {
+	Root              string
 	PathTransformFunc TransformStoreFunc
 }
 
@@ -68,7 +71,27 @@ type Store struct {
 	StoreOpts
 }
 
+var DefaultPathTransformFunc = func(key string) PathKey {
+
+	return PathKey{
+		FileName: key,
+		PathName: key,
+	}
+
+}
+
 func NewStore(opts StoreOpts) *Store {
+
+	if opts.PathTransformFunc == nil {
+		opts.PathTransformFunc = DefaultPathTransformFunc
+
+	}
+
+	if len(opts.Root) == 0 {
+
+		opts.Root = DefaultRootFolderName
+
+	}
 
 	return &Store{
 		StoreOpts: opts,
@@ -80,7 +103,9 @@ func (s *Store) Has(key string) bool {
 
 	pathKey := s.PathTransformFunc(key)
 
-	_, err := os.Stat(pathKey.FullPath())
+	fullPathWithRoot := fmt.Sprintf("%s/%s", s.Root, pathKey.FullPath())
+
+	_, err := os.Stat(fullPathWithRoot)
 
 	return err != fs.ErrNotExist
 
@@ -90,11 +115,13 @@ func (s *Store) Delete(key string) error {
 
 	pathKey := s.PathTransformFunc(key)
 
+	fullPathWithRoot := fmt.Sprintf("%s/%s", s.Root, pathKey.FullPath())
+
 	defer func() {
-		log.Printf("deleted [%s] from disk", pathKey.FullPath())
+		log.Printf("deleted [%s] from disk", fullPathWithRoot)
 	}()
 
-	return os.RemoveAll(pathKey.FirstPathName())
+	return os.RemoveAll(fullPathWithRoot)
 
 }
 
@@ -122,7 +149,9 @@ func (s *Store) readStream(key string) (io.ReadCloser, error) {
 
 	pathKey := s.PathTransformFunc(key)
 
-	return os.Open(pathKey.FullPath())
+	fullPathWithRoot := fmt.Sprintf("%s/%s", s.Root, pathKey.FullPath())
+
+	return os.Open(fullPathWithRoot)
 
 }
 
@@ -130,7 +159,9 @@ func (s *Store) writeStream(key string, r io.Reader) error {
 
 	pathKey := s.PathTransformFunc(key)
 
-	if err := os.MkdirAll(pathKey.PathName, os.ModePerm); err != nil {
+	pathNameWithRoot := fmt.Sprintf("%s/%s", s.Root, pathKey.PathName)
+
+	if err := os.MkdirAll(pathNameWithRoot, os.ModePerm); err != nil {
 		return err
 	}
 
@@ -142,8 +173,9 @@ func (s *Store) writeStream(key string, r io.Reader) error {
 	}
 
 	fullPath := pathKey.FullPath()
+	fullPathWithRoot := fmt.Sprintf("%s/%s", s.Root, fullPath)
 
-	f, err := os.Create(fullPath)
+	f, err := os.Create(fullPathWithRoot)
 
 	if err != nil {
 		return err
@@ -157,7 +189,7 @@ func (s *Store) writeStream(key string, r io.Reader) error {
 
 	}
 
-	log.Printf("written (%d) bytes to disk : %s", n, fullPath)
+	log.Printf("written (%d) bytes to disk : %s", n, fullPathWithRoot)
 
 	return nil
 

@@ -8,10 +8,7 @@ import (
 	"testing"
 )
 
-func DefaultPathTransformFunc(key string) string {
 
-	return "tests"
-}
 
 func TestPathTransformFunc(t *testing.T) {
 
